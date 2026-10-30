@@ -21,20 +21,17 @@ public enum AnswerStatus
 public sealed record AnswerSnapshot(
     Guid Id,
     string Question,
-    string ModelId,
-    string? ReasoningEffort,
+    ChatThinking Thinking,
     bool IsAutomatic,
     DateTimeOffset CreatedAt,
     AnswerStatus Status,
     string Text,
     string? ErrorMessage = null,
     string? ErrorCode = null,
-    TimeSpan? Duration = null,
-    ResponseSpeed Speed = ResponseSpeed.Standard,
-    string? AppliedServiceTier = null);
+    TimeSpan? Duration = null);
 
 /// <summary>
-/// Answers questions with the selected ChatGPT model, using the live transcript as context.
+/// Answers questions with ChatGPT Chat at the selected thinking level, using the live transcript as context.
 /// Questions asked by the other participants are answered automatically when enabled.
 /// </summary>
 public sealed class AssistantService : IDisposable
@@ -90,17 +87,9 @@ public sealed class AssistantService : IDisposable
         }
 
         var settings = _settings.Current;
-        var effort = settings.GetEffectiveReasoningEffort();
         var snapshot = new AnswerSnapshot(
-            Guid.NewGuid(), question, settings.ChatModelId ?? string.Empty, effort?.Value, isAutomatic,
-            _timeProvider.GetUtcNow(), AnswerStatus.Pending, string.Empty, Speed: settings.ChatResponseSpeed);
+            Guid.NewGuid(), question, settings.ChatThinking, isAutomatic, _timeProvider.GetUtcNow(), AnswerStatus.Pending, string.Empty);
         Publish(snapshot);
-
-        if (string.IsNullOrWhiteSpace(settings.ChatModelId))
-        {
-            Publish(snapshot with { Status = AnswerStatus.Failed, ErrorMessage = "Select a ChatGPT model first." });
-            return;
-        }
 
         using var cancellation = new CancellationTokenSource();
         _running[snapshot.Id] = cancellation;
@@ -111,18 +100,13 @@ public sealed class AssistantService : IDisposable
             var context = _transcript.GetRecentFinal(MaxContextSegments, MaxContextCharacters);
             var preferences = new AnswerPreferences(settings.AnswerLanguage, settings.AnswerStyle, settings.UserBackground);
             var prompt = AnswerPromptBuilder.Build(question, questionLanguage, context, preferences);
-            var request = new ChatRequest(settings.ChatModelId, effort, prompt.Instructions, prompt.Input, settings.ChatResponseSpeed);
+            var request = new ChatRequest(ChatGptChat.ModelId, settings.ChatThinking, prompt.Instructions, prompt.Input);
 
-            await foreach (var update in _client.StreamResponseAsync(request, cancellation.Token).ConfigureAwait(false))
+            await foreach (var delta in _client.StreamResponseAsync(request, cancellation.Token).ConfigureAwait(false))
             {
-                if (update.ServiceTier is not null)
+                if (delta.Length > 0)
                 {
-                    snapshot = snapshot with { AppliedServiceTier = update.ServiceTier };
-                }
-
-                if (!string.IsNullOrEmpty(update.TextDelta))
-                {
-                    text.Append(update.TextDelta);
+                    text.Append(delta);
                     Publish(snapshot with { Status = AnswerStatus.Streaming, Text = text.ToString() });
                 }
             }

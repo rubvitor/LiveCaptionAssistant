@@ -7,6 +7,7 @@ using LiveCaptionAssistant.Core.Settings;
 using LiveCaptionAssistant.Core.Transcription;
 using LiveCaptionAssistant.Infrastructure.Audio;
 using LiveCaptionAssistant.Infrastructure.Authentication;
+using LiveCaptionAssistant.Infrastructure.Networking;
 using LiveCaptionAssistant.Infrastructure.OpenAI;
 using LiveCaptionAssistant.Infrastructure.Platform;
 using LiveCaptionAssistant.Infrastructure.Speech;
@@ -26,12 +27,12 @@ public static class InfrastructureServiceCollectionExtensions
             client.BaseAddress = new Uri("https://api.openai.com/v1/");
             client.Timeout = TimeSpan.FromMinutes(10);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
-        });
+        }).ConfigurePrimaryHttpMessageHandler(HappyEyeballsConnector.CreateHandler);
         services.AddHttpClient(HttpClientNames.OpenAIAuth, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(60);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
-        });
+        }).ConfigurePrimaryHttpMessageHandler(HappyEyeballsConnector.CreateHandler);
 
         services.AddSingleton<ISettingsStore, JsonSettingsStore>();
         services.AddSingleton<IBrowserLauncher, ShellBrowserLauncher>();
@@ -51,7 +52,6 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IAccessTokenProvider>(provider => provider.GetRequiredService<ChatGptAuthService>());
 
         services.AddSingleton<IChatResponseClient, OpenAiResponsesClient>();
-        services.AddSingleton<IModelCatalogClient, OpenAiModelCatalogClient>();
         return services;
     }
 }

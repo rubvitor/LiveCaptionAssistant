@@ -12,7 +12,7 @@ dotnet run --project src/LiveCaptionAssistant.App
 2. Em **Audio settings**, use **Automatic — all Windows outputs**. Esse modo captura alto-falantes e headsets e acompanha dispositivos conectados durante a sessão. Uma saída escolhida manualmente precisa ser a mesma selecionada no Google Meet.
 3. Marque **My microphone** antes de **Start** para incluir a própria voz, identificada como **Me**. Com essa opção desmarcada, apenas o áudio reproduzido pelo Windows é transcrito.
 4. Clique em **Start** e espere a preparação do modelo terminar. O medidor mostra o sinal efetivamente recebido. Após dez segundos sem sinal, o aplicativo orienta a verificar a saída da reunião.
-5. Conecte a conta ChatGPT no painel da direita e escolha modelo, esforço e velocidade **Standard / Fast**. O esforço padrão é **Medium**. As escolhas são salvas. Fast solicita processamento mais rápido quando disponível para o modelo e a conta e pode consumir mais do plano. Se o serviço aplicar Standard, o cartão informa isso explicitamente.
+5. Conecte a conta ChatGPT no painel da direita e escolha o **Thinking** do ChatGPT Chat: **Instant**, **Medium** ou **High**. O padrão é **Medium** e a escolha é salva. Instant responde mais rápido; High pensa mais em perguntas difíceis. As respostas usam o modelo do chat comum do ChatGPT (GPT-5.6 Sol); modelos, esforço e velocidade do Work/Codex não são usados. O consumo continua contando no limite do plano exibido em **Manage usage**.
 6. Com **Auto-answer questions** marcado, perguntas identificadas são respondidas automaticamente no painel da direita, com o texto chegando aos poucos. Isso inclui perguntas de qualquer assunto.
 7. Use **Responder** ou **Ctrl+Shift+Space** para responder às últimas falas transcritas dos outros participantes, mesmo que a pergunta não tenha sido identificada. Também é possível digitar uma pergunta no campo **Ask** ou usar **Ask AI** em uma transcrição.
 
@@ -33,5 +33,3 @@ dotnet test --solution LiveCaptionAssistant.slnx
 ```
 
 As configurações ficam em `%APPDATA%\LiveCaptionAssistant`; os modelos ficam em `%LOCALAPPDATA%\LiveCaptionAssistant\models`.
-
-Referência da integração de velocidade: [OpenAI Fast mode](https://developers.openai.com/api/docs/guides/fast-mode).

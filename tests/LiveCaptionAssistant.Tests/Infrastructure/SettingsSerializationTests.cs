@@ -8,45 +8,46 @@ namespace LiveCaptionAssistant.Tests.Infrastructure;
 public sealed class SettingsSerializationTests
 {
     [Theory]
-    [InlineData(ResponseSpeed.Standard)]
-    [InlineData(ResponseSpeed.Fast)]
-    public void Response_speed_survives_saving_settings(ResponseSpeed speed)
+    [InlineData(ChatThinking.Instant)]
+    [InlineData(ChatThinking.Medium)]
+    [InlineData(ChatThinking.High)]
+    public void Chat_thinking_survives_saving_settings(ChatThinking thinking)
     {
-        var settings = new AppSettings { ChatResponseSpeed = speed, ChatReasoningEffort = "high", ChatModelId = "gpt-6.1-sol" };
+        var settings = new AppSettings { ChatThinking = thinking };
 
         var json = JsonSerializer.Serialize(settings, StorageJsonContext.Default.AppSettings);
         var restored = JsonSerializer.Deserialize(json, StorageJsonContext.Default.AppSettings);
 
         Assert.NotNull(restored);
-        Assert.Equal(speed, restored.ChatResponseSpeed);
-        Assert.Equal("high", restored.ChatReasoningEffort);
-        Assert.Equal("gpt-6.1-sol", restored.ChatModelId);
+        Assert.Equal(thinking, restored.ChatThinking);
     }
 
     [Fact]
-    public void Existing_settings_without_a_speed_use_standard()
+    public void Profiles_saved_with_work_model_settings_start_on_medium_and_keep_everything_else()
     {
-        var settings = JsonSerializer.Deserialize("""{"systemAudioDeviceId":"default","autoAnswerQuestions":true}""",
-            StorageJsonContext.Default.AppSettings);
+        const string saved = """
+            {
+              "systemAudioDeviceId": "default",
+              "captureMicrophone": true,
+              "chatModelId": "gpt-5.6-luna",
+              "chatReasoningEffort": "low",
+              "chatResponseSpeed": "Fast",
+              "responsePreferencesVersion": 1,
+              "autoAnswerQuestions": true,
+              "userBackground": "Senior .NET engineer"
+            }
+            """;
+
+        var settings = JsonSerializer.Deserialize(saved, StorageJsonContext.Default.AppSettings);
 
         Assert.NotNull(settings);
-        Assert.Equal(ResponseSpeed.Standard, settings.ChatResponseSpeed);
-        Assert.Equal(ReasoningEffort.Medium, settings.GetEffectiveReasoningEffort());
+        Assert.Equal(ChatThinking.Medium, settings.ChatThinking);
         Assert.True(settings.AutoAnswerQuestions);
+        Assert.True(settings.CaptureMicrophone);
         Assert.Equal("default", settings.SystemAudioDeviceId);
-    }
-
-    [Fact]
-    public void Medium_default_is_applied_once_to_the_existing_profile_and_later_choices_are_preserved()
-    {
-        var existing = new AppSettings { ChatReasoningEffort = "max", ChatResponseSpeed = ResponseSpeed.Fast };
-
-        var upgraded = JsonSettingsStore.ApplyDefaultsUpgrade(existing);
-
-        Assert.Equal("medium", upgraded.ChatReasoningEffort);
-        Assert.Equal(ResponseSpeed.Fast, upgraded.ChatResponseSpeed);
-        Assert.Equal(1, upgraded.ResponsePreferencesVersion);
-        var changed = upgraded with { ChatReasoningEffort = "high" };
-        Assert.Equal("high", JsonSettingsStore.ApplyDefaultsUpgrade(changed).ChatReasoningEffort);
+        Assert.Equal("Senior .NET engineer", settings.UserBackground);
+        var resaved = JsonSerializer.Serialize(settings, StorageJsonContext.Default.AppSettings);
+        Assert.DoesNotContain("chatModelId", resaved, StringComparison.Ordinal);
+        Assert.DoesNotContain("chatResponseSpeed", resaved, StringComparison.Ordinal);
     }
 }

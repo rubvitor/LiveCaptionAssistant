@@ -31,7 +31,7 @@ public sealed class AssistantServiceTests
         Assert.Equal("What do you enjoy outside work?", answer.Question);
         Assert.Equal(AnswerStatus.Completed, answer.Status);
         Assert.Equal("I enjoy hiking.", answer.Text);
-        Assert.Single(harness.Client.Requests);
+        Assert.Equal(ChatGptChat.ModelId, Assert.Single(harness.Client.Requests).ModelId);
         Assert.Contains(harness.Answers, snapshot => snapshot.Status == AnswerStatus.Pending);
         Assert.Contains(harness.Answers, snapshot => snapshot.Status == AnswerStatus.Streaming && snapshot.Text == "I enjoy ");
     }
@@ -87,30 +87,33 @@ public sealed class AssistantServiceTests
     }
 
     [Theory]
-    [InlineData(ResponseSpeed.Standard)]
-    [InlineData(ResponseSpeed.Fast)]
-    public async Task Selected_response_speed_reaches_the_client_and_answer_card(ResponseSpeed speed)
+    [InlineData(ChatThinking.Instant)]
+    [InlineData(ChatThinking.Medium)]
+    [InlineData(ChatThinking.High)]
+    public async Task Selected_thinking_reaches_the_chat_model_and_answer_card(ChatThinking thinking)
     {
-        await using var harness = new Harness("Unused", speed: speed);
+        await using var harness = new Harness("Unused", thinking: thinking);
 
         await harness.Assistant.AskAsync("What is dependency injection?", SpokenLanguage.English, isAutomatic: false);
         var answer = await harness.TerminalAnswer.Task.WaitAsync(Timeout, TestContext.Current.CancellationToken);
 
-        Assert.Equal(speed, Assert.Single(harness.Client.Requests).Speed);
-        Assert.Equal(speed, answer.Speed);
-        Assert.Equal("default", answer.AppliedServiceTier);
+        var request = Assert.Single(harness.Client.Requests);
+        Assert.Equal(ChatGptChat.ModelId, request.ModelId);
+        Assert.Equal(thinking, request.Thinking);
+        Assert.Equal(thinking, answer.Thinking);
+        Assert.Equal(AnswerStatus.Completed, answer.Status);
     }
 
     private sealed class Harness : IAsyncDisposable
     {
         private readonly TaskCompletionSource _speechIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Harness(string recognizedText, bool autoAnswer = true, Exception? streamFailure = null, ResponseSpeed speed = ResponseSpeed.Standard)
+        public Harness(string recognizedText, bool autoAnswer = true, Exception? streamFailure = null, ChatThinking thinking = ChatThinking.Medium)
         {
             Client = new RecordingChatClient(streamFailure);
             Session = new CaptionSession(Source, new SpeechEngine(recognizedText), Transcript, new HeuristicQuestionDetector(), Clock,
                 NullLogger<CaptionSession>.Instance, NullLogger<TranscriptionScheduler>.Instance);
-            Assistant = new AssistantService(Client, Transcript, new TestSettings(autoAnswer, speed), Session, new TestAuthenticator(), Clock,
+            Assistant = new AssistantService(Client, Transcript, new TestSettings(autoAnswer, thinking), Session, new TestAuthenticator(), Clock,
                 NullLogger<AssistantService>.Instance);
             Assistant.AnswerChanged += (_, answer) =>
             {
@@ -194,25 +197,24 @@ public sealed class AssistantServiceTests
     {
         public ConcurrentQueue<ChatRequest> Requests { get; } = new();
 
-        public async IAsyncEnumerable<ChatResponseUpdate> StreamResponseAsync(ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+        public async IAsyncEnumerable<string> StreamResponseAsync(ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             Requests.Enqueue(request);
             await Task.Yield();
             cancellationToken.ThrowIfCancellationRequested();
-            yield return new ChatResponseUpdate("I enjoy ");
+            yield return "I enjoy ";
             if (streamFailure is not null)
             {
                 throw streamFailure;
             }
 
-            yield return new ChatResponseUpdate("hiking.");
-            yield return new ChatResponseUpdate(null, "default");
+            yield return "hiking.";
         }
     }
 
-    private sealed class TestSettings(bool autoAnswer, ResponseSpeed speed) : ISettingsService
+    private sealed class TestSettings(bool autoAnswer, ChatThinking thinking) : ISettingsService
     {
-        public AppSettings Current { get; } = new() { AutoAnswerQuestions = autoAnswer, ChatModelId = "test-model", ChatResponseSpeed = speed };
+        public AppSettings Current { get; } = new() { AutoAnswerQuestions = autoAnswer, ChatThinking = thinking };
 
         public event EventHandler<AppSettings>? Changed { add { } remove { } }
 

@@ -20,7 +20,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     public static readonly Uri ChatGptUsageUri = new("https://chatgpt.com/settings/usage");
 
-    private const int CaptionMaxCharacters = 220;
+    private const int CaptionMaxCharacters = 160;
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
 
     private readonly CaptionSession _session;
@@ -29,7 +29,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly ISettingsService _settings;
     private readonly IAudioDeviceCatalog _audioDevices;
     private readonly IChatGptAuthenticator _authenticator;
-    private readonly IModelCatalogClient _modelCatalog;
     private readonly ISpeechToTextEngine _speechEngine;
     private readonly ISpeechModelCatalog _speechModels;
     private readonly IBrowserLauncher _browser;
@@ -92,16 +91,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _hasTranscript;
 
     [ObservableProperty]
-    private ChatModelInfo? _selectedModel;
-
-    [ObservableProperty]
-    private EffortOption? _selectedEffort;
-
-    [ObservableProperty]
-    private OptionItem<ResponseSpeed>? _selectedResponseSpeed;
-
-    [ObservableProperty]
-    private bool _isRefreshingModels;
+    private OptionItem<ChatThinking>? _selectedThinking;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowSignInCard), nameof(SignInButtonText), nameof(SignInDescription))]
@@ -150,7 +140,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ISettingsService settings,
         IAudioDeviceCatalog audioDevices,
         IChatGptAuthenticator authenticator,
-        IModelCatalogClient modelCatalog,
         ISpeechToTextEngine speechEngine,
         ISpeechModelCatalog speechModels,
         IBrowserLauncher browser,
@@ -165,7 +154,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings = settings;
         _audioDevices = audioDevices;
         _authenticator = authenticator;
-        _modelCatalog = modelCatalog;
         _speechEngine = speechEngine;
         _speechModels = speechModels;
         _browser = browser;
@@ -183,12 +171,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ];
 
         SelectedLanguageMode = LanguageModes.First(option => option.Value == _appliedSettings.LanguageMode);
-        ResponseSpeeds = [new(ResponseSpeed.Standard, "Standard"), new(ResponseSpeed.Fast, "Fast")];
-        SelectedResponseSpeed = ResponseSpeeds.First(option => option.Value == _appliedSettings.ChatResponseSpeed);
+        ThinkingOptions = [new(ChatThinking.Instant, "Instant"), new(ChatThinking.Medium, "Medium"), new(ChatThinking.High, "High")];
+        SelectedThinking = ThinkingOptions.FirstOrDefault(option => option.Value == _appliedSettings.ChatThinking)
+            ?? ThinkingOptions.First(option => option.Value == ChatThinking.Medium);
         AutoAnswer = _appliedSettings.AutoAnswerQuestions;
         CaptureMicrophone = _appliedSettings.CaptureMicrophone;
         OverlayOpacity = _appliedSettings.OverlayOpacity;
-        LoadModels(KnownModelCatalog.All);
         UpdateAccountState();
         UpdateLanguageStatus();
         UpdateAudioSource();
@@ -211,11 +199,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<AnswerItemViewModel> Answers { get; } = [];
 
-    public ObservableCollection<ChatModelInfo> Models { get; } = [];
-
-    public ObservableCollection<EffortOption> Efforts { get; } = [];
-
-    public IReadOnlyList<OptionItem<ResponseSpeed>> ResponseSpeeds { get; }
+    public IReadOnlyList<OptionItem<ChatThinking>> ThinkingOptions { get; }
 
     public string CaptureButtonText => IsStarting ? "Cancel" : IsRunning ? "Stop" : "Start";
 
@@ -242,14 +226,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string SignInDescription => IsSignedIn
         ? "You're signed in, but this app isn't allowed to use your ChatGPT plan yet. Allow it to get AI answers."
         : "Sign in with your ChatGPT account (Go, Plus or Pro). On the OpenAI page you can choose \"Continue with Google\". Answers use your ChatGPT plan - no API key needed.";
-
-    public async Task InitializeAsync()
-    {
-        if (_authenticator.CurrentAccount is not null)
-        {
-            await RefreshModelsAsync();
-        }
-    }
 
     public async Task ShutdownAsync()
     {
@@ -352,36 +328,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void CancelSignIn() => _signInCancellation?.Cancel();
-
-    [RelayCommand]
-    private async Task RefreshModelsAsync()
-    {
-        if (_authenticator.CurrentAccount is not { PlanUsageEnabled: true })
-        {
-            LoadModels(KnownModelCatalog.All);
-            return;
-        }
-
-        IsRefreshingModels = true;
-        try
-        {
-            var models = await _modelCatalog.GetAvailableModelsAsync(CancellationToken.None);
-            LoadModels(models.Count > 0 ? models : KnownModelCatalog.All);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not load the model list.");
-            StatusText = $"Could not load your ChatGPT models: {ex.Message}";
-            if (Models.Count == 0)
-            {
-                LoadModels(KnownModelCatalog.All);
-            }
-        }
-        finally
-        {
-            IsRefreshingModels = false;
-        }
-    }
 
     [RelayCommand(CanExecute = nameof(CanAsk))]
     private void Ask()
@@ -525,38 +471,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateLanguageStatus();
     }
 
-    partial void OnSelectedModelChanged(ChatModelInfo? value)
-    {
-        Efforts.Clear();
-        if (value is null)
-        {
-            return;
-        }
-
-        _settings.Update(settings => settings with { ChatModelId = value.Id });
-        var defaultLabel = value.DefaultEffort is { } defaultEffort ? $"Default ({defaultEffort.DisplayName})" : "Default";
-        Efforts.Add(new EffortOption(null, defaultLabel));
-        foreach (var effort in value.SupportedEfforts)
-        {
-            Efforts.Add(new EffortOption(effort, effort.DisplayName));
-        }
-
-        SelectedEffort = ChooseEffort(value, _settings.Current.ChatReasoningEffort);
-    }
-
-    partial void OnSelectedEffortChanged(EffortOption? value)
+    partial void OnSelectedThinkingChanged(OptionItem<ChatThinking>? value)
     {
         if (value is not null)
         {
-            _settings.Update(settings => settings with { ChatReasoningEffort = value.SettingValue });
-        }
-    }
-
-    partial void OnSelectedResponseSpeedChanged(OptionItem<ResponseSpeed>? value)
-    {
-        if (value is not null)
-        {
-            _settings.Update(settings => settings with { ChatResponseSpeed = value.Value });
+            _settings.Update(settings => settings with { ChatThinking = value.Value });
         }
     }
 
@@ -568,38 +487,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnOverlayOpacityChanged(double value) =>
         _settings.Update(settings => settings with { OverlayOpacity = Math.Clamp(value, 0.35, 1) });
-
-    private EffortOption ChooseEffort(ChatModelInfo model, string? savedEffort)
-    {
-        // Medium is the default balance requested for live answers; saved choices remain selectable.
-        var preferred = savedEffort switch
-        {
-            AppSettings.ModelDefaultEffort => null,
-            null => ReasoningEffort.Medium,
-            _ => new ReasoningEffort(savedEffort),
-        };
-
-        if (preferred is not null && !model.Supports(preferred))
-        {
-            preferred = model.Supports(ReasoningEffort.Low) ? ReasoningEffort.Low : null;
-        }
-
-        return Efforts.First(option => option.Effort == preferred);
-    }
-
-    private void LoadModels(IReadOnlyList<ChatModelInfo> models)
-    {
-        var savedModelId = _settings.Current.ChatModelId;
-        Models.Clear();
-        foreach (var model in models)
-        {
-            Models.Add(model);
-        }
-
-        SelectedModel = Models.FirstOrDefault(model => model.Id == savedModelId)
-            ?? Models.FirstOrDefault(model => model.Id == KnownModelCatalog.PreferredModelId)
-            ?? Models.FirstOrDefault();
-    }
 
     private void OnSessionStateChanged(object? sender, CaptionSessionState state) => _dispatcher.Post(() =>
     {
@@ -787,11 +674,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     });
 
-    private void OnAccountChanged(object? sender, EventArgs args) => _dispatcher.Post(() =>
-    {
-        UpdateAccountState();
-        _ = RefreshModelsAsync();
-    });
+    private void OnAccountChanged(object? sender, EventArgs args) => _dispatcher.Post(UpdateAccountState);
 
     private void OnSettingsChanged(object? sender, AppSettings settings) => _dispatcher.Post(() =>
     {

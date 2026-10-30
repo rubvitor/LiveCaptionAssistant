@@ -8,9 +8,6 @@ public sealed record WindowBounds(double Left, double Top, double Width, double 
 
 public sealed record AppSettings
 {
-    /// <summary>Stored in <see cref="ChatReasoningEffort"/> when the user picked the model's default effort.</summary>
-    public const string ModelDefaultEffort = "default";
-
     public LanguageMode LanguageMode { get; init; } = LanguageMode.AutoDetect;
 
     public string SystemAudioDeviceId { get; init; } = AudioDeviceIds.DefaultDevice;
@@ -26,14 +23,7 @@ public sealed record AppSettings
 
     public bool LivePartialCaptions { get; init; } = true;
 
-    public string? ChatModelId { get; init; }
-
-    /// <summary>A reasoning effort value, <see cref="ModelDefaultEffort"/>, or <see langword="null"/> when not chosen yet.</summary>
-    public string? ChatReasoningEffort { get; init; } = "medium";
-
-    public ResponseSpeed ChatResponseSpeed { get; init; } = ResponseSpeed.Standard;
-
-    public int ResponsePreferencesVersion { get; init; }
+    public ChatThinking ChatThinking { get; init; } = ChatThinking.Medium;
 
     public bool AutoAnswerQuestions { get; init; } = true;
 
@@ -49,13 +39,6 @@ public sealed record AppSettings
     public WindowBounds? WindowBounds { get; init; }
 
     public bool HasSeenPlanUsageNotice { get; init; }
-
-    /// <summary>The effort to send with requests; <see langword="null"/> lets the model decide.</summary>
-    public ReasoningEffort? GetEffectiveReasoningEffort() =>
-        ChatReasoningEffort is null ? ReasoningEffort.Medium
-        : string.IsNullOrWhiteSpace(ChatReasoningEffort) || ChatReasoningEffort == ModelDefaultEffort
-            ? null
-            : new ReasoningEffort(ChatReasoningEffort);
 }
 
 public interface ISettingsStore

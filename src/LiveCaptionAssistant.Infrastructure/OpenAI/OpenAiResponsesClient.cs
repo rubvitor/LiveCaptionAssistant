@@ -32,7 +32,7 @@ internal sealed class OpenAiResponsesClient : IChatResponseClient
         _logger = logger;
     }
 
-    public async IAsyncEnumerable<ChatResponseUpdate> StreamResponseAsync(ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<string> StreamResponseAsync(ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         var requestId = HttpClientNames.GetRequestId(response);
@@ -49,17 +49,12 @@ internal sealed class OpenAiResponsesClient : IChatResponseClient
             var update = ResponsesProtocol.ParseEvent(serverEvent.Data, requestId);
             if (!string.IsNullOrEmpty(update.TextDelta))
             {
-                yield return new ChatResponseUpdate(update.TextDelta);
+                yield return update.TextDelta;
             }
 
             if (update.IsCompleted)
             {
                 completed = true;
-                if (update.ServiceTier is not null)
-                {
-                    yield return new ChatResponseUpdate(null, update.ServiceTier);
-                }
-
                 break;
             }
         }

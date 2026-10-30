@@ -8,7 +8,7 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel, IsDesignTimeCreatable=False}"
         Title="Live Caption Assistant"
-        Width="1120" Height="700" MinWidth="780" MinHeight="460"
+        Width="1080" Height="620" MinWidth="780" MinHeight="460"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResize" Topmost="True" ShowInTaskbar="True"
         WindowStartupLocation="CenterScreen"
@@ -85,34 +85,34 @@
             </Grid>
 
             <!-- Live caption -->
-            <Border Grid.Row="1" Margin="12,0,12,10" Padding="16,12" CornerRadius="10" Background="{StaticResource CaptionBrush}" MinHeight="74">
+            <Border Grid.Row="1" Margin="12,0,12,8" Padding="12,5" CornerRadius="10" Background="{StaticResource CaptionBrush}" MinHeight="42" MaxHeight="50">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,5,14,0" VerticalAlignment="Top" MinWidth="34">
+                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center" MinWidth="34">
                         <Border Style="{StaticResource BadgeStyle}" HorizontalAlignment="Left"
                                 Visibility="{Binding HasCaptionLanguage, Converter={StaticResource BooleanToVisibility}}">
                             <TextBlock Text="{Binding CaptionLanguage}" FontSize="11" FontWeight="SemiBold" />
                         </Border>
-                        <TextBlock Text="● live" FontSize="11" Foreground="{StaticResource LiveBrush}" Margin="0,6,0,0"
+                        <TextBlock Text="● live" FontSize="11" Foreground="{StaticResource LiveBrush}" Margin="0,3,0,0"
                                    Visibility="{Binding IsThemSpeaking, Converter={StaticResource BooleanToVisibility}}" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding CaptionDisplayText}" TextWrapping="Wrap" MaxHeight="96"
-                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                    <TextBlock Grid.Column="1" Text="{Binding CaptionDisplayText}" TextWrapping="Wrap" MaxHeight="40"
+                               TextTrimming="CharacterEllipsis" LineStackingStrategy="BlockLineHeight" VerticalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="FontSize" Value="22" />
-                                <Setter Property="LineHeight" Value="30" />
+                                <Setter Property="FontSize" Value="16" />
+                                <Setter Property="LineHeight" Value="20" />
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding CaptionIsPartial}" Value="True">
                                         <Setter Property="Opacity" Value="0.82" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsCaptionPlaceholder}" Value="True">
-                                        <Setter Property="FontSize" Value="15" />
-                                        <Setter Property="LineHeight" Value="22" />
+                                        <Setter Property="FontSize" Value="13" />
+                                        <Setter Property="LineHeight" Value="18" />
                                         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -159,9 +159,9 @@
             <!-- Transcript and AI assistant -->
             <Grid Grid.Row="3">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="3*" MinWidth="300" />
+                    <ColumnDefinition Width="*" MinWidth="280" />
                     <ColumnDefinition Width="10" />
-                    <ColumnDefinition Width="2*" MinWidth="320" />
+                    <ColumnDefinition Width="2*" MinWidth="420" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Transcript -->
@@ -263,24 +263,11 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="140" />
-                                </Grid.ColumnDefinitions>
-                                <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" DisplayMemberPath="DisplayName"
-                                          ToolTip="ChatGPT model used for answers" />
-                                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Content="&#xE72C;" Margin="4,0"
-                                        ToolTip="Reload the models available to your ChatGPT account" Command="{Binding RefreshModelsCommand}" />
-                                <ComboBox Grid.Column="2" ItemsSource="{Binding Efforts}" SelectedItem="{Binding SelectedEffort}" DisplayMemberPath="Label"
-                                          ToolTip="Reasoning effort: higher is smarter but slower" />
-                            </Grid>
-                            <Grid Margin="0,8,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="Speed" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    <ComboBox Width="110" ItemsSource="{Binding ResponseSpeeds}" SelectedItem="{Binding SelectedResponseSpeed}" DisplayMemberPath="Label"
-                                              ToolTip="Standard or Fast processing. Fast uses more of your plan allowance; availability depends on your model and account." />
+                                    <TextBlock Text="Thinking" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox Width="110" ItemsSource="{Binding ThinkingOptions}" SelectedItem="{Binding SelectedThinking}" DisplayMemberPath="Label"
+                                              ToolTip="ChatGPT thinking: Instant answers fastest; Medium and High think longer for harder questions." />
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Responder" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AskAboutLatestCommand}"
                                         ToolTip="Responder à última fala transcrita, mesmo se a pergunta não foi identificada (Ctrl+Shift+Space)" />
@@ -342,8 +329,6 @@
                                                                Visibility="{Binding HasText, Converter={StaticResource BooleanToVisibility}}" />
                                                     <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" Margin="0,8,0,0"
                                                                Visibility="{Binding HasError, Converter={StaticResource BooleanToVisibility}}" />
-                                                    <TextBlock Text="{Binding SpeedNotice}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,8,0,0"
-                                                               Visibility="{Binding HasSpeedNotice, Converter={StaticResource BooleanToVisibility}}" />
                                                     <TextBlock Margin="0,4,0,0" Visibility="{Binding IsUsageLimit, Converter={StaticResource BooleanToVisibility}}">
                                                         <Hyperlink Command="{Binding DataContext.OpenUsageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">Manage usage</Hyperlink>
                                                     </TextBlock>

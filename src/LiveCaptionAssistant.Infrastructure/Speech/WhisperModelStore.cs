@@ -1,4 +1,5 @@
 using LiveCaptionAssistant.Core.Transcription;
+using LiveCaptionAssistant.Infrastructure.Networking;
 using LiveCaptionAssistant.Infrastructure.Storage;
 using Microsoft.Extensions.Logging;
 using Whisper.net.Ggml;
@@ -76,7 +77,7 @@ internal sealed class WhisperModelStore
         IProgress<ModelLoadProgress>? progress,
         CancellationToken cancellationToken)
     {
-        var probe = new ContentLengthProbeHandler { InnerHandler = new SocketsHttpHandler() };
+        var probe = new ContentLengthProbeHandler { InnerHandler = HappyEyeballsConnector.CreateHandler() };
         using var httpClient = new HttpClient(probe) { Timeout = TimeSpan.FromHours(2) };
         var downloader = new WhisperGgmlDownloader(httpClient);
 

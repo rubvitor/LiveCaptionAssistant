@@ -2,7 +2,6 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LiveCaptionAssistant.Core.Assistant;
 using LiveCaptionAssistant.Core.Conversation;
-using LiveCaptionAssistant.Core.Settings;
 using LiveCaptionAssistant.Core.Transcription;
 
 namespace LiveCaptionAssistant.App.ViewModels;
@@ -10,11 +9,6 @@ namespace LiveCaptionAssistant.App.ViewModels;
 public sealed record OptionItem<T>(T Value, string Label)
 {
     public override string ToString() => Label;
-}
-
-public sealed record EffortOption(ReasoningEffort? Effort, string Label)
-{
-    public string SettingValue => Effort?.Value ?? AppSettings.ModelDefaultEffort;
 }
 
 public sealed partial class TranscriptItemViewModel : ObservableObject
@@ -65,13 +59,6 @@ public sealed partial class TranscriptItemViewModel : ObservableObject
 
 public sealed partial class AnswerItemViewModel : ObservableObject
 {
-    private readonly string _baseModelLabel;
-    private readonly ResponseSpeed _requestedSpeed;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ModelLabel), nameof(StatusLabel), nameof(SpeedNotice), nameof(HasSpeedNotice))]
-    private string? _appliedServiceTier;
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasText))]
     private string _text = string.Empty;
@@ -96,10 +83,7 @@ public sealed partial class AnswerItemViewModel : ObservableObject
         Id = snapshot.Id;
         Question = snapshot.Question;
         OriginLabel = snapshot.IsAutomatic ? "auto" : "asked";
-        _baseModelLabel = string.IsNullOrEmpty(snapshot.ReasoningEffort)
-            ? snapshot.ModelId
-            : $"{snapshot.ModelId} · {snapshot.ReasoningEffort}";
-        _requestedSpeed = snapshot.Speed;
+        ThinkingLabel = snapshot.Thinking.ToString();
         Apply(snapshot);
     }
 
@@ -109,20 +93,7 @@ public sealed partial class AnswerItemViewModel : ObservableObject
 
     public string OriginLabel { get; }
 
-    public string ModelLabel => $"{_baseModelLabel} · {SpeedLabel}";
-
-    public string? SpeedNotice => _requestedSpeed == ResponseSpeed.Fast && AppliedServiceTier is "default" or "auto"
-        ? "Fast was requested, but the service used Standard for this answer."
-        : null;
-
-    public bool HasSpeedNotice => SpeedNotice is not null;
-
-    private string SpeedLabel => AppliedServiceTier switch
-    {
-        "fast" or "priority" => "Fast",
-        "default" or "auto" => "Standard",
-        _ => _requestedSpeed == ResponseSpeed.Fast ? "Fast requested" : "Standard",
-    };
+    public string ThinkingLabel { get; }
 
     public bool HasText => Text.Length > 0;
 
@@ -134,13 +105,13 @@ public sealed partial class AnswerItemViewModel : ObservableObject
 
     public string StatusLabel => Status switch
     {
-        AnswerStatus.Pending => $"Thinking… · {ModelLabel}",
-        AnswerStatus.Streaming => $"Answering… · {ModelLabel}",
+        AnswerStatus.Pending => $"Thinking… · {ThinkingLabel}",
+        AnswerStatus.Streaming => $"Answering… · {ThinkingLabel}",
         AnswerStatus.Completed => Duration is { } duration
-            ? $"{ModelLabel} · {duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s"
-            : ModelLabel,
-        AnswerStatus.Cancelled => $"Stopped · {ModelLabel}",
-        _ => $"Failed · {ModelLabel}",
+            ? $"{ThinkingLabel} · {duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s"
+            : ThinkingLabel,
+        AnswerStatus.Cancelled => $"Stopped · {ThinkingLabel}",
+        _ => $"Failed · {ThinkingLabel}",
     };
 
     public void Apply(AnswerSnapshot snapshot)
@@ -150,6 +121,5 @@ public sealed partial class AnswerItemViewModel : ObservableObject
         ErrorMessage = snapshot.ErrorMessage;
         IsUsageLimit = snapshot.ErrorCode == ChatServiceException.UsageLimitExceededCode;
         Duration = snapshot.Duration;
-        AppliedServiceTier = snapshot.AppliedServiceTier;
     }
 }

@@ -1,6 +1,5 @@
 using LiveCaptionAssistant.Core.Assistant;
 using LiveCaptionAssistant.Core.Conversation;
-using LiveCaptionAssistant.Core.Settings;
 using LiveCaptionAssistant.Core.Transcription;
 using Microsoft.Extensions.Time.Testing;
 
@@ -117,52 +116,6 @@ public sealed class AnswerPromptBuilderTests
         var meIndex = prompt.Input.IndexOf("Me: Happy to be here.", StringComparison.Ordinal);
         var questionIndex = prompt.Input.IndexOf("Question to answer:\nWhat is your biggest strength?", StringComparison.Ordinal);
         Assert.True(themIndex >= 0 && meIndex > themIndex && questionIndex > meIndex, prompt.Input);
-    }
-}
-
-public sealed class KnownModelCatalogTests
-{
-    [Fact]
-    public void Dated_snapshots_resolve_to_their_model_family()
-    {
-        var model = KnownModelCatalog.Find("gpt-5.5-2026-04-23");
-
-        Assert.NotNull(model);
-        Assert.Equal("gpt-5.5", model.Id);
-    }
-
-    [Fact]
-    public void Sol_variants_are_not_confused()
-    {
-        var sixOneSol = KnownModelCatalog.Find("gpt-6.1-sol");
-        var sixSol = KnownModelCatalog.Find("gpt-6-sol");
-
-        Assert.NotNull(sixOneSol);
-        Assert.NotNull(sixSol);
-        Assert.False(sixOneSol.Supports(ReasoningEffort.None));
-        Assert.True(sixSol.Supports(ReasoningEffort.None));
-        Assert.True(sixOneSol.Supports(ReasoningEffort.Max));
-    }
-
-    [Fact]
-    public void Unknown_models_have_no_assumed_reasoning_efforts()
-    {
-        var model = KnownModelCatalog.Describe("gpt-7-nova", "GPT-7 Nova");
-
-        Assert.Equal("GPT-7 Nova", model.DisplayName);
-        Assert.Empty(model.SupportedEfforts);
-        Assert.Null(model.DefaultEffort);
-    }
-
-    [Theory]
-    [InlineData(null, "medium")]
-    [InlineData(AppSettings.ModelDefaultEffort, null)]
-    [InlineData("high", "high")]
-    public void Settings_map_the_stored_effort_to_the_request_value(string? stored, string? expected)
-    {
-        var settings = new AppSettings { ChatReasoningEffort = stored };
-
-        Assert.Equal(expected, settings.GetEffectiveReasoningEffort()?.Value);
     }
 }
 

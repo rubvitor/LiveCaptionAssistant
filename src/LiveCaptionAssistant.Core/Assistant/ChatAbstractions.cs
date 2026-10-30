@@ -1,27 +1,11 @@
 namespace LiveCaptionAssistant.Core.Assistant;
 
-/// <param name="ReasoningEffort"><see langword="null"/> lets the model use its default effort.</param>
-public sealed record ChatRequest(string ModelId, ReasoningEffort? ReasoningEffort, string Instructions, string Input,
-    ResponseSpeed Speed = ResponseSpeed.Standard);
-
-public enum ResponseSpeed
-{
-    Standard,
-    Fast,
-}
-
-public sealed record ChatResponseUpdate(string? TextDelta, string? ServiceTier = null);
+public sealed record ChatRequest(string ModelId, ChatThinking Thinking, string Instructions, string Input);
 
 public interface IChatResponseClient
 {
-    /// <summary>Streams answer text and the processing tier reported by the service.</summary>
-    IAsyncEnumerable<ChatResponseUpdate> StreamResponseAsync(ChatRequest request, CancellationToken cancellationToken);
-}
-
-public interface IModelCatalogClient
-{
-    /// <summary>Models available to the signed-in ChatGPT account, in the server's order.</summary>
-    Task<IReadOnlyList<ChatModelInfo>> GetAvailableModelsAsync(CancellationToken cancellationToken);
+    /// <summary>Streams the answer text as it is generated.</summary>
+    IAsyncEnumerable<string> StreamResponseAsync(ChatRequest request, CancellationToken cancellationToken);
 }
 
 public sealed class ChatServiceException : Exception

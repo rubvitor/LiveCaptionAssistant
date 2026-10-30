@@ -29,43 +29,34 @@ public sealed class ServerSentEventReaderTests
 public sealed class ResponsesProtocolTests
 {
     [Theory]
-    [InlineData(ResponseSpeed.Standard, "default")]
-    [InlineData(ResponseSpeed.Fast, "priority")]
-    public void Response_speed_is_sent_independently_of_reasoning_effort(ResponseSpeed speed, string tier)
+    [InlineData(ChatThinking.Instant, "low")]
+    [InlineData(ChatThinking.Medium, "medium")]
+    [InlineData(ChatThinking.High, "high")]
+    public void Chat_thinking_is_sent_as_the_reasoning_effort_without_a_speed_tier(ChatThinking thinking, string effort)
     {
-        var body = ResponsesProtocol.CreateRequestBody(new ChatRequest("gpt-6.1-sol", ReasoningEffort.High, "Be concise.", "Hello", speed));
+        var body = ResponsesProtocol.CreateRequestBody(new ChatRequest(ChatGptChat.ModelId, thinking, "Be concise.", "Hello"));
 
         using var document = JsonDocument.Parse(body);
-        Assert.Equal(tier, document.RootElement.GetProperty("service_tier").GetString());
-        Assert.Equal("high", document.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+        Assert.Equal(effort, document.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+        Assert.False(document.RootElement.TryGetProperty("service_tier", out _));
     }
 
     [Fact]
-    public void Request_body_is_valid_for_chatgpt_plan_usage()
+    public void Request_body_is_valid_for_chatgpt_plan_usage_with_the_chat_model()
     {
-        var body = ResponsesProtocol.CreateRequestBody(new ChatRequest("gpt-6.1-sol", ReasoningEffort.Low, "Be concise.", "Hello"));
+        var body = ResponsesProtocol.CreateRequestBody(new ChatRequest(ChatGptChat.ModelId, ChatThinking.Medium, "Be concise.", "Hello"));
 
         using var document = JsonDocument.Parse(body);
         var root = document.RootElement;
-        Assert.Equal("gpt-6.1-sol", root.GetProperty("model").GetString());
+        Assert.Equal("gpt-5.6-sol", root.GetProperty("model").GetString());
         Assert.Equal("Be concise.", root.GetProperty("instructions").GetString());
         Assert.False(root.GetProperty("store").GetBoolean());
         Assert.True(root.GetProperty("stream").GetBoolean());
-        Assert.Equal("low", root.GetProperty("reasoning").GetProperty("effort").GetString());
         var message = Assert.Single(root.GetProperty("input").EnumerateArray());
         Assert.Equal("user", message.GetProperty("role").GetString());
         Assert.Equal("Hello", message.GetProperty("content").GetString());
         Assert.False(root.TryGetProperty("max_output_tokens", out _));
         Assert.False(root.TryGetProperty("temperature", out _));
-    }
-
-    [Fact]
-    public void Reasoning_is_omitted_when_the_model_default_is_used()
-    {
-        var body = ResponsesProtocol.CreateRequestBody(new ChatRequest("gpt-6-luna", null, "x", "y"));
-
-        using var document = JsonDocument.Parse(body);
-        Assert.False(document.RootElement.TryGetProperty("reasoning", out _));
     }
 
     [Fact]
@@ -78,20 +69,6 @@ public sealed class ResponsesProtocolTests
         Assert.Equal(new ResponseStreamUpdate("Hi", false), delta);
         Assert.True(completed.IsCompleted);
         Assert.Equal(default, other);
-    }
-
-    [Theory]
-    [InlineData("default")]
-    [InlineData("priority")]
-    [InlineData("fast")]
-    public void Completion_keeps_the_actual_service_tier_including_a_standard_fallback(string tier)
-    {
-        var json = JsonSerializer.Serialize(new { type = "response.completed", response = new { service_tier = tier } });
-
-        var update = ResponsesProtocol.ParseEvent(json, null);
-
-        Assert.True(update.IsCompleted);
-        Assert.Equal(tier, update.ServiceTier);
     }
 
     [Fact]
@@ -137,41 +114,5 @@ public sealed class OpenAiErrorParserTests
         var exception = OpenAiErrorParser.FromHttpResponse(401, string.Empty, null);
 
         Assert.Contains("Sign in again", exception.Message, StringComparison.Ordinal);
-    }
-}
-
-public sealed class ModelCatalogParserTests
-{
-    [Fact]
-    public void Account_catalog_keeps_listed_models_in_server_order()
-    {
-        const string json = """
-            {"models":[
-              {"slug":"gpt-6.1-sol","display_name":"GPT-6.1 Sol","visibility":"list"},
-              {"slug":"gpt-6-astra","display_name":"GPT-6 Astra","visibility":"list",
-               "supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"high"}],
-               "default_reasoning_level":"low"},
-              {"slug":"internal-preview","display_name":"Hidden","visibility":"hide"},
-              {"slug":"gpt-7-nova","display_name":"GPT-7 Nova"}
-            ]}
-            """;
-
-        var models = ModelCatalogParser.Parse(json);
-
-        Assert.Equal(["gpt-6.1-sol", "gpt-6-astra", "gpt-7-nova"], models.Select(model => model.Id));
-        Assert.Equal(5, models[0].SupportedEfforts.Count);
-        Assert.Equal(["low", "high"], models[1].SupportedEfforts.Select(effort => effort.Value));
-        Assert.Equal(ReasoningEffort.Low, models[1].DefaultEffort);
-        Assert.Empty(models[2].SupportedEfforts);
-    }
-
-    [Fact]
-    public void Standard_model_list_keeps_only_chat_models()
-    {
-        const string json = """{"object":"list","data":[{"id":"gpt-6-luna"},{"id":"gpt-live-transcribe"},{"id":"text-embedding-3-small"},{"id":"gpt-image-2"}]}""";
-
-        var models = ModelCatalogParser.Parse(json);
-
-        Assert.Equal("gpt-6-luna", Assert.Single(models).Id);
     }
 }

@@ -8,8 +8,7 @@ internal sealed record ResponsesRequest(
     [property: JsonPropertyName("model")] string Model,
     [property: JsonPropertyName("instructions")] string Instructions,
     [property: JsonPropertyName("input")] IReadOnlyList<ResponsesInputMessage> Input,
-    [property: JsonPropertyName("reasoning")] ResponsesReasoning? Reasoning,
-    [property: JsonPropertyName("service_tier")] string ServiceTier,
+    [property: JsonPropertyName("reasoning")] ResponsesReasoning Reasoning,
     [property: JsonPropertyName("store")] bool Store,
     [property: JsonPropertyName("stream")] bool Stream);
 
@@ -19,7 +18,7 @@ internal sealed record ResponsesInputMessage(
 
 internal sealed record ResponsesReasoning([property: JsonPropertyName("effort")] string Effort);
 
-internal readonly record struct ResponseStreamUpdate(string? TextDelta, bool IsCompleted, string? ServiceTier = null);
+internal readonly record struct ResponseStreamUpdate(string? TextDelta, bool IsCompleted);
 
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(ResponsesRequest))]
@@ -37,13 +36,22 @@ internal static class ResponsesProtocol
             request.ModelId,
             request.Instructions,
             [new ResponsesInputMessage("user", request.Input)],
-            request.ReasoningEffort is { } effort ? new ResponsesReasoning(effort.Value) : null,
-            // The ChatGPT OAuth endpoint accepts the documented priority alias, but currently rejects fast.
-            request.Speed == ResponseSpeed.Fast ? "priority" : "default",
+            new ResponsesReasoning(ToReasoningEffort(request.Thinking)),
             Store: false,
             Stream: true);
         return JsonSerializer.SerializeToUtf8Bytes(body, OpenAiJsonContext.Default.ResponsesRequest);
     }
+
+    /// <remarks>
+    /// The ChatGPT plan catalog lists low as the lightest effort for the Chat model (no none),
+    /// so Instant uses low.
+    /// </remarks>
+    public static string ToReasoningEffort(ChatThinking thinking) => thinking switch
+    {
+        ChatThinking.Instant => "low",
+        ChatThinking.High => "high",
+        _ => "medium",
+    };
 
     /// <summary>Interprets one streaming event; throws <see cref="ChatServiceException"/> for terminal failures.</summary>
     public static ResponseStreamUpdate ParseEvent(string json, string? requestId)
@@ -58,11 +66,7 @@ internal static class ResponsesProtocol
                 return new ResponseStreamUpdate(root.TryGetProperty("delta", out var delta) ? delta.GetString() : null, IsCompleted: false);
 
             case "response.completed":
-                var serviceTier = root.TryGetProperty("response", out var completedResponse)
-                    && completedResponse.ValueKind == JsonValueKind.Object
-                    && completedResponse.TryGetProperty("service_tier", out var tier)
-                    && tier.ValueKind == JsonValueKind.String ? tier.GetString() : null;
-                return new ResponseStreamUpdate(null, IsCompleted: true, serviceTier);
+                return new ResponseStreamUpdate(null, IsCompleted: true);
 
             case "response.failed":
                 if (root.TryGetProperty("response", out var failed)

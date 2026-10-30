@@ -18,26 +18,21 @@ internal sealed class JsonSettingsStore : ISettingsStore
     {
         if (!File.Exists(_path))
         {
-            return ApplyDefaultsUpgrade(new AppSettings());
+            return new AppSettings();
         }
 
         try
         {
             var json = File.ReadAllBytes(_path);
-            return ApplyDefaultsUpgrade(JsonSerializer.Deserialize(json, StorageJsonContext.Default.AppSettings) ?? new AppSettings());
+            return JsonSerializer.Deserialize(json, StorageJsonContext.Default.AppSettings) ?? new AppSettings();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "Settings file is unreadable; using defaults.");
             TryBackUpCorruptFile();
-            return ApplyDefaultsUpgrade(new AppSettings());
+            return new AppSettings();
         }
     }
-
-    // Apply the new Medium default once to existing profiles, while preserving later effort choices.
-    internal static AppSettings ApplyDefaultsUpgrade(AppSettings settings) => settings.ResponsePreferencesVersion < 1
-        ? settings with { ChatReasoningEffort = "medium", ResponsePreferencesVersion = 1 }
-        : settings;
 
     public void Save(AppSettings settings)
     {

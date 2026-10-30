@@ -30,7 +30,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = viewModel;
         ApplySavedBounds(settings.Current.WindowBounds);
-        Loaded += OnLoaded;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -78,18 +77,6 @@ public partial class MainWindow : Window
         // The shutdown may have completed synchronously, still inside this Closing event,
         // where WPF forbids calling Close(); queue it instead.
         _ = Dispatcher.InvokeAsync(Close);
-    }
-
-    private async void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            await _viewModel.InitializeAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Initialization failed.");
-        }
     }
 
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
